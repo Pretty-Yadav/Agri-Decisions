@@ -1,5 +1,5 @@
 {
-  "selected_model": "Random Forest Regressor",
+  "selected_model": "HistGradientBoosting Regressor",
   "selection_criterion": "Lowest RMSE on non-Coconut crops (test years 2017-2020).",
   "selection_reason": "Coconut yields in this dataset are counted in individual nuts per hectare (often thousands per hectare), while other crops are counted in tonnes per hectare (usually under 100). If we picked the winner using all crops mixed together, Coconut errors would drown out every regular food crop. Choosing by non-Coconut RMSE picks the model that is most accurate for normal crops.",
   "metric_explanations": {
@@ -48,7 +48,7 @@
     "note": "Production and Area were strictly excluded from the AI model inputs because Yield is calculated directly as Production divided by Area."
   },
   "model_file_path": "models/yield_model.joblib",
-  "model_file_size_mb": 3.058,
+  "model_file_size_mb": 0.453,
   "model_size_under_20mb": true,
   "comparison": [
     {
@@ -71,37 +71,37 @@
     {
       "model_name": "Random Forest Regressor",
       "description": "An ensemble of 100 decision trees (max depth 18) trained on historical crop, weather, and fertilizer patterns.",
-      "fit_time_seconds": 3.03,
+      "fit_time_seconds": 5.46,
       "all_crops": {
-        "MAE": 10.6141,
-        "RMSE": 149.1827,
-        "R2": 0.9688,
+        "MAE": 10.1755,
+        "RMSE": 151.0073,
+        "R2": 0.968,
         "row_count": 3249
       },
       "non_coconut": {
-        "MAE": 1.4098,
-        "RMSE": 8.4945,
-        "R2": 0.6524,
+        "MAE": 1.3209,
+        "RMSE": 8.6394,
+        "R2": 0.6404,
         "row_count": 3224
       }
     },
     {
       "model_name": "HistGradientBoosting Regressor",
       "description": "A fast boosting model that learns from previous mistakes step by step, with built-in support for crop, state, and season categories.",
-      "fit_time_seconds": 0.27,
+      "fit_time_seconds": 0.79,
       "all_crops": {
-        "MAE": 13.4823,
-        "RMSE": 195.4233,
-        "R2": 0.9465,
+        "MAE": 25.2962,
+        "RMSE": 406.7618,
+        "R2": 0.7681,
         "row_count": 3249
       },
       "non_coconut": {
-        "MAE": 2.0546,
-        "RMSE": 8.7472,
-        "R2": 0.6314,
+        "MAE": 1.234,
+        "RMSE": 8.5333,
+        "R2": 0.6492,
         "row_count": 3224
       }
     }
   ],
-  "trained_at_utc": "2026-12-23T08:34:03+00:00"
+  "trained_at_utc": "2026-12-23T09:04:39+00:00"
 }

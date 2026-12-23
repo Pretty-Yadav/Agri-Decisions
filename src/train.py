@@ -24,7 +24,7 @@ from typing import Any, Iterator
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
+from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 from sklearn.pipeline import Pipeline
@@ -92,12 +92,16 @@ def _build_models() -> list[tuple[str, str, Any]]:
             ("preprocess", rf_preprocessor),
             (
                 "model",
-                RandomForestRegressor(
-                    n_estimators=100,
-                    max_depth=18,
-                    min_samples_leaf=2,
-                    random_state=42,
-                    n_jobs=-1,
+                TransformedTargetRegressor(
+                    regressor=RandomForestRegressor(
+                        n_estimators=120,
+                        max_depth=24,
+                        min_samples_leaf=2,
+                        random_state=42,
+                        n_jobs=-1,
+                    ),
+                    func=np.log1p,
+                    inverse_func=np.expm1,
                 ),
             ),
         ]
@@ -120,12 +124,16 @@ def _build_models() -> list[tuple[str, str, Any]]:
             ("preprocess", hgb_preprocessor),
             (
                 "model",
-                HistGradientBoostingRegressor(
-                    categorical_features=cat_indices,
-                    max_iter=300,
-                    max_depth=10,
-                    learning_rate=0.05,
-                    random_state=42,
+                TransformedTargetRegressor(
+                    regressor=HistGradientBoostingRegressor(
+                        categorical_features=cat_indices,
+                        max_iter=300,
+                        max_depth=10,
+                        learning_rate=0.05,
+                        random_state=42,
+                    ),
+                    func=np.log1p,
+                    inverse_func=np.expm1,
                 ),
             ),
         ]
