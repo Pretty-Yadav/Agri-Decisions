@@ -1,0 +1,107 @@
+{
+  "selected_model": "Random Forest Regressor",
+  "selection_criterion": "Lowest RMSE on non-Coconut crops (test years 2017-2020).",
+  "selection_reason": "Coconut yields in this dataset are counted in individual nuts per hectare (often thousands per hectare), while other crops are counted in tonnes per hectare (usually under 100). If we picked the winner using all crops mixed together, Coconut errors would drown out every regular food crop. Choosing by non-Coconut RMSE picks the model that is most accurate for normal crops.",
+  "metric_explanations": {
+    "MAE": "Mean Absolute Error \u2014 the average size of the model's prediction miss in the same units as yield (tonnes per hectare for non-Coconut crops). Lower is better.",
+    "RMSE": "Root Mean Squared Error \u2014 like MAE, but penalizes big mistakes more heavily. Lower is better.",
+    "R2": "R-squared (R\u00b2) \u2014 how much of the ups and downs in real yields the model explains. 1.0 is perfect, 0.0 is no better than guessing the average, and below 0.0 is worse than guessing the average."
+  },
+  "train_split": {
+    "years": "1997-2016",
+    "row_count": 16440,
+    "non_coconut_row_count": 16293
+  },
+  "test_split": {
+    "years": "2017-2020",
+    "row_count": 3249,
+    "non_coconut_row_count": 3224
+  },
+  "feature_columns": [
+    "Crop",
+    "Crop_Year",
+    "Season",
+    "State",
+    "Annual_Rainfall",
+    "fert_per_ha"
+  ],
+  "categorical_features": [
+    "Crop",
+    "Season",
+    "State"
+  ],
+  "numeric_features": [
+    "Crop_Year",
+    "Annual_Rainfall",
+    "fert_per_ha"
+  ],
+  "target_column": "Yield",
+  "excluded_for_selection": [
+    "Coconut"
+  ],
+  "leakage_guard": {
+    "passed": true,
+    "blocked_columns": [
+      "Production",
+      "Area"
+    ],
+    "note": "Production and Area were strictly excluded from the AI model inputs because Yield is calculated directly as Production divided by Area."
+  },
+  "model_file_path": "models/yield_model.joblib",
+  "model_file_size_mb": 3.058,
+  "model_size_under_20mb": true,
+  "comparison": [
+    {
+      "model_name": "Median Yield Baseline",
+      "description": "Simple benchmark that predicts each crop's typical (median) past yield for the same state and season.",
+      "fit_time_seconds": 0.01,
+      "all_crops": {
+        "MAE": 14.0496,
+        "RMSE": 202.5598,
+        "R2": 0.9425,
+        "row_count": 3249
+      },
+      "non_coconut": {
+        "MAE": 1.3234,
+        "RMSE": 8.626,
+        "R2": 0.6416,
+        "row_count": 3224
+      }
+    },
+    {
+      "model_name": "Random Forest Regressor",
+      "description": "An ensemble of 100 decision trees (max depth 18) trained on historical crop, weather, and fertilizer patterns.",
+      "fit_time_seconds": 3.03,
+      "all_crops": {
+        "MAE": 10.6141,
+        "RMSE": 149.1827,
+        "R2": 0.9688,
+        "row_count": 3249
+      },
+      "non_coconut": {
+        "MAE": 1.4098,
+        "RMSE": 8.4945,
+        "R2": 0.6524,
+        "row_count": 3224
+      }
+    },
+    {
+      "model_name": "HistGradientBoosting Regressor",
+      "description": "A fast boosting model that learns from previous mistakes step by step, with built-in support for crop, state, and season categories.",
+      "fit_time_seconds": 0.27,
+      "all_crops": {
+        "MAE": 13.4823,
+        "RMSE": 195.4233,
+        "R2": 0.9465,
+        "row_count": 3249
+      },
+      "non_coconut": {
+        "MAE": 2.0546,
+        "RMSE": 8.7472,
+        "R2": 0.6314,
+        "row_count": 3224
+      }
+    }
+  ],
+  "trained_at_utc": "2026-12-23T08:34:03+00:00"
+}
