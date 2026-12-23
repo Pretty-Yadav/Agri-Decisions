@@ -1,13 +1,13 @@
-"""Agri-Decisions: Beginner-Friendly Crop Planning & Yield Explorer Dashboard.
+"""Agri-Decisions — Beginner-friendly crop planning dashboard.
 
-Run locally with:
-    streamlit run app.py
+Focused strictly on helping a first-time user make and understand ONE clear
+decision: which crops to plant, how much land goes to each, and how much
+fertilizer it uses — with plain-English explanations and zero clutter.
 """
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -17,15 +17,11 @@ import streamlit as st
 
 from src.config import (
     DATA_SUMMARY_PATH,
-    DEFAULT_RAINFALL_TIER,
     EXCLUDED_DEFAULT_CROPS,
     GLOSSARY,
-    METRICS_PATH,
-    MODEL_PATH,
     PROVENANCE_BADGES,
     RAINFALL_TIERS,
     SEASON_LABELS,
-    TRAIN_END_YEAR,
 )
 from src.data import (
     compute_rainfall_thresholds,
@@ -37,160 +33,85 @@ from src.data import (
     split_train_test,
 )
 from src.model import load_metrics, load_model, predict_crop_yields
-from src.optimizer import (
-    DEFAULT_PRESET,
-    OPTIMIZER_PRESETS,
-    compare_plans,
-    optimize_crop_plan,
-)
+from src.optimizer import OPTIMIZER_PRESETS, compare_plans, optimize_crop_plan
 
 # ---------------------------------------------------------------------------
-# Page setup & friendly custom styling
+# Page Setup & Gentle Agri Styling
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Agri-Decisions — Simple Crop Planner",
+    page_title="Agri-Decisions — Crop Planning Made Simple",
     page_icon="🌱",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-CUSTOM_CSS = """
-<style>
-    .block-container {
-        padding-top: 1.4rem;
-        padding-bottom: 2.5rem;
-        max-width: 1280px;
-    }
-    .hero-card {
-        background: linear-gradient(135deg, #EEF5EA 0%, #E3F0DC 100%);
-        border: 1px solid #C8DEC0;
+st.markdown(
+    """
+    <style>
+      .hero-box {
+        background: linear-gradient(135deg, #EEF5EA 0%, #F7FAF4 100%);
+        border: 1px solid #C8E0BF;
         border-radius: 14px;
-        padding: 1.25rem 1.5rem;
-        margin-bottom: 1rem;
-    }
-    .hero-title {
-        font-size: 1.85rem;
+        padding: 1.15rem 1.4rem;
+        margin-bottom: 1.0rem;
+      }
+      .hero-title {
+        font-size: 1.7rem;
         font-weight: 700;
         color: #1B4332;
         margin: 0 0 0.25rem 0;
-    }
-    .hero-subtitle {
-        font-size: 1.02rem;
-        color: #2D4A36;
+      }
+      .hero-sub {
+        font-size: 0.98rem;
+        color: #2D4A32;
         margin: 0;
-    }
-    .soft-card {
-        background-color: #FFFFFF;
-        border: 1px solid #DCE8D6;
-        border-radius: 12px;
-        padding: 1rem 1.15rem;
-        height: 100%;
-    }
-    .soft-card h4 {
-        margin: 0 0 0.35rem 0;
-        color: #1F4E29;
-        font-size: 1.02rem;
-    }
-    .soft-card p {
-        margin: 0;
-        color: #2F3E2F;
-        font-size: 0.92rem;
-        line-height: 1.45;
-    }
-    .summary-banner {
-        background-color: #EEF5EA;
+      }
+      .decision-card {
+        background-color: #E8F5E9;
         border-left: 5px solid #2E7D32;
         border-radius: 8px;
-        padding: 1rem 1.2rem;
-        margin: 0.5rem 0 1rem 0;
-        font-size: 1.02rem;
-        color: #1F2D1F;
-    }
-    .badge-row {
+        padding: 0.95rem 1.15rem;
+        margin-bottom: 0.9rem;
+        color: #1B3A1E;
+        font-size: 1.0rem;
+      }
+      .badge-row {
         display: flex;
         flex-wrap: wrap;
         gap: 0.45rem;
-        margin: 0.35rem 0 0.85rem 0;
-    }
-    .badge {
+        margin: 0.35rem 0 0.8rem 0;
+      }
+      .badge {
         display: inline-block;
-        padding: 0.22rem 0.62rem;
+        padding: 0.18rem 0.6rem;
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 600;
         border: 1px solid transparent;
-    }
-    .badge-data {
-        background-color: #E8F2FA;
-        color: #1B4F72;
-        border-color: #BBD8EE;
-    }
-    .badge-ai {
-        background-color: #F0ECFA;
-        color: #4A2E82;
-        border-color: #D2C6EC;
-    }
-    .badge-input {
-        background-color: #E6F4EA;
-        color: #1E6B34;
-        border-color: #B7DEC2;
-    }
-    .badge-assumption {
-        background-color: #FFF4E5;
-        color: #8A4B08;
-        border-color: #F2D0A4;
-    }
-    .step-number {
-        display: inline-block;
-        background-color: #2E7D32;
-        color: #FFFFFF;
-        font-weight: 700;
-        border-radius: 50%;
-        width: 1.65rem;
-        height: 1.65rem;
-        line-height: 1.65rem;
-        text-align: center;
-        margin-right: 0.45rem;
-        font-size: 0.88rem;
-    }
-    .limitation-box {
-        background-color: #FFF9EE;
-        border: 1px solid #EED7A8;
-        border-left: 5px solid #C67C13;
+      }
+      .badge-data { background:#E3F2FD; color:#0D47A1; border-color:#90CAF9; }
+      .badge-ai { background:#F3E5F5; color:#4A148C; border-color:#CE93D8; }
+      .badge-input { background:#FFF8E1; color:#8D6E00; border-color:#FFE082; }
+      .badge-assumption { background:#FBE9E7; color:#BF360C; border-color:#FFAB91; }
+      .soft-note {
+        background-color: #F4F8F2;
+        border: 1px solid #D5E4CF;
         border-radius: 10px;
-        padding: 1rem 1.25rem;
-        margin-top: 0.8rem;
-    }
-    .limitation-box h4 {
-        margin: 0 0 0.4rem 0;
-        color: #7D4A00;
-    }
-    .limitation-box li {
-        color: #3D2E15;
-        margin-bottom: 0.28rem;
-    }
-</style>
-"""
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
-
-CHART_COLORS = [
-    "#2E7D32",
-    "#66BB6A",
-    "#1565C0",
-    "#F9A825",
-    "#8D6E63",
-    "#00897B",
-    "#7E57C2",
-    "#EF6C00",
-    "#455A64",
-    "#C62828",
-]
+        padding: 0.85rem 1rem;
+        margin-bottom: 0.75rem;
+        color: #243624;
+        font-size: 0.93rem;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ---------------------------------------------------------------------------
-# Cached loaders for smooth performance on Streamlit Cloud
+# Cached Loaders
 # ---------------------------------------------------------------------------
-@st.cache_data(show_spinner="Loading historical crop records...")
+@st.cache_data(show_spinner="Loading historical crop data...")
 def cached_load_data() -> pd.DataFrame:
     return load_clean_data()
 
@@ -198,29 +119,60 @@ def cached_load_data() -> pd.DataFrame:
 @st.cache_data(show_spinner=False)
 def cached_rainfall_thresholds() -> pd.DataFrame:
     df = cached_load_data()
-    train_df, _ = split_train_test(df, train_end_year=TRAIN_END_YEAR)
+    train_df, _ = split_train_test(df)
     return compute_rainfall_thresholds(train_df)
 
 
 @st.cache_data(show_spinner=False)
 def cached_data_summary() -> dict[str, Any]:
-    path = Path(DATA_SUMMARY_PATH)
-    with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    with open(DATA_SUMMARY_PATH, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+@st.cache_resource(show_spinner="Loading AI crop-yield model...")
+def cached_load_model() -> Any:
+    return load_model()
 
 
 @st.cache_data(show_spinner=False)
-def cached_metrics() -> dict[str, Any]:
-    return load_metrics(METRICS_PATH)
+def cached_load_metrics() -> dict[str, Any]:
+    return load_metrics()
 
 
-@st.cache_resource(show_spinner="Loading crop yield AI model...")
-def cached_load_model() -> Any:
-    return load_model(MODEL_PATH)
+# ---------------------------------------------------------------------------
+# Small Chart & Badge Helpers (zero title/legend collisions!)
+# ---------------------------------------------------------------------------
+def _apply_clean_layout(
+    fig: go.Figure,
+    height: int = 340,
+    show_legend: bool = True,
+    bottom_margin: int = 70,
+) -> go.Figure:
+    """Apply clean, overlap-free Plotly layout with legend safely BELOW the chart."""
+    fig.update_layout(
+        template="plotly_white",
+        height=height,
+        title=None,  # Titles are always rendered via st.markdown above the chart
+        margin=dict(l=20, r=20, t=20, b=bottom_margin if show_legend else 40),
+        showlegend=show_legend,
+        legend=(
+            dict(
+                orientation="h",
+                yanchor="top",
+                y=-0.22,
+                xanchor="center",
+                x=0.5,
+                title_text="",
+            )
+            if show_legend
+            else None
+        ),
+        font=dict(size=13, color="#1F2D1F"),
+    )
+    return fig
 
 
-def render_badges(labels: list[str]) -> None:
-    """Render small color-coded provenance badges with plain-English tooltips."""
+def _render_badges(keys: list[str]) -> None:
     css_map = {
         "From Data": "badge-data",
         "AI Estimate": "badge-ai",
@@ -228,320 +180,237 @@ def render_badges(labels: list[str]) -> None:
         "Project Assumption": "badge-assumption",
     }
     pills = []
-    for label in labels:
-        tooltip = PROVENANCE_BADGES.get(label, "")
-        css_cls = css_map.get(label, "badge-data")
-        safe_title = tooltip.replace('"', "&quot;")
-        pills.append(
-            f'<span class="badge {css_cls}" title="{safe_title}">{label}</span>'
+    for key in keys:
+        if key in PROVENANCE_BADGES:
+            desc = PROVENANCE_BADGES[key]
+            pills.append(
+                f'<span class="badge {css_map[key]}" title="{desc}">'
+                f"{key}</span>"
+            )
+    if pills:
+        st.markdown(f'<div class="badge-row">{"".join(pills)}</div>', unsafe_allow_html=True)
+
+
+def _format_num(value: float, decimals: int = 1) -> str:
+    return f"{value:,.{decimals}f}"
+
+
+def _build_reason_bullets(
+    result: Any,
+    state: str,
+    season_label: str,
+    rainfall_tier: str,
+    preset: str,
+    include_coconut: bool,
+) -> list[str]:
+    """Generate short, plain-English bullets explaining WHY this plan was chosen."""
+    bullets: list[str] = []
+    alloc = result.allocation_df
+    if not alloc.empty:
+        top = alloc.iloc[0]
+        bullets.append(
+            f"**Top pick — {top['Crop']}:** It gets **{_format_num(top['allocated_ha'])} ha** "
+            f"({_format_num(top['land_share_pct'])}%) because the AI estimates a strong harvest of "
+            f"**{_format_num(top['predicted_yield'], 2)}** per hectare for {state} in {season_label}."
         )
-    st.markdown(f'<div class="badge-row">{"".join(pills)}</div>', unsafe_allow_html=True)
-
-
-def harvest_unit_label(include_coconut: bool, has_coconut: bool) -> str:
-    """Return a clear unit label so users never confuse tonnes with nuts."""
-    if include_coconut and has_coconut:
-        return "mixed units (tonnes + Coconut nuts)"
-    return "tonnes"
-
-
-def apply_chart_theme(fig: go.Figure, height: int = 380) -> go.Figure:
-    """Apply consistent, crisp light styling to Plotly charts."""
-    fig.update_layout(
-        height=height,
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="#FFFFFF",
-        font=dict(color="#1F2D1F", family="sans-serif"),
-        margin=dict(l=20, r=20, t=48, b=24),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    )
-    fig.update_xaxes(showgrid=True, gridcolor="#EDF2EC", zerolinecolor="#CFD9CC")
-    fig.update_yaxes(showgrid=True, gridcolor="#EDF2EC", zerolinecolor="#CFD9CC")
-    return fig
-
-
-def friendly_model_label(model_name: str, selected_model: str) -> str:
-    """Short, readable label for the 3 models in charts and tables."""
-    if "Median" in model_name:
-        base = "Median Baseline"
-    elif "Random Forest" in model_name:
-        base = "Random Forest"
-    elif "HistGradient" in model_name:
-        base = "HistGradientBoosting"
-    else:
-        base = model_name
-    return f"{base} (Selected)" if model_name == selected_model else base
-
-
-# ---------------------------------------------------------------------------
-# Load data & artifacts
-# ---------------------------------------------------------------------------
-try:
-    df = cached_load_data()
-    thresholds_df = cached_rainfall_thresholds()
-    data_summary = cached_data_summary()
-    metrics = cached_metrics()
-    model = cached_load_model()
-except Exception as exc:
-    st.error(
-        "We could not load the project data or trained AI model files yet. "
-        f"Details: {exc}"
-    )
-    st.stop()
-
-# ---------------------------------------------------------------------------
-# Top hero banner
-# ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <div class="hero-card">
-        <div class="hero-title">🌱 Agri-Decisions — Crop Planning Made Simple</div>
-        <p class="hero-subtitle">
-            Explore 24 years of Indian crop history, preview expected harvests under different rainfall
-            years, and get a plain-English plan for splitting your farmland and fertilizer budget.
-            No farming or machine learning background needed!
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-# ---------------------------------------------------------------------------
-# Sidebar controls (guided & beginner-friendly)
-# ---------------------------------------------------------------------------
-st.sidebar.header("🛠️ Set Up Your Scenario")
-st.sidebar.caption(
-    "Pick a place, season, and farm size below. Every chart and recommendation updates automatically."
-)
-
-all_states = sorted(df["State"].unique().tolist())
-default_state = (
-    "Karnataka"
-    if "Karnataka" in all_states
-    else ("Assam" if "Assam" in all_states else all_states[0])
-)
-selected_state = st.sidebar.selectbox(
-    "1. Region / State",
-    options=all_states,
-    index=all_states.index(default_state),
-    help="Choose the Indian state whose past crop history you want to explore and plan for.",
-)
-
-state_seasons = sorted(
-    df.loc[df["State"] == selected_state, "Season"].unique().tolist()
-)
-default_season = "Kharif" if "Kharif" in state_seasons else state_seasons[0]
-selected_season = st.sidebar.selectbox(
-    "2. Growing Season",
-    options=state_seasons,
-    index=state_seasons.index(default_season),
-    format_func=lambda s: SEASON_LABELS.get(s, s),
-    help=(
-        "Different crops grow best in different times of the year. "
-        "Kharif is the rainy monsoon season, and Rabi is the cooler winter season."
-    ),
-)
-
-planning_year = st.sidebar.slider(
-    "3. Planning Year",
-    min_value=1997,
-    max_value=2025,
-    value=2020,
-    step=1,
-    help=(
-        "The dataset runs from 1997 to 2020. You can still test years up to 2025 — "
-        "we reuse 2020's typical fertilizer rate for future years."
-    ),
-)
-if planning_year > 2020:
-    st.sidebar.caption(
-        "ℹ️ Historical records end in 2020. For 2021–2025, the AI uses past patterns "
-        "and 2020's typical national fertilizer rate."
-    )
-else:
-    st.sidebar.caption("ℹ️ 2020 is the latest year in the historical dataset.")
-
-total_land_ha = st.sidebar.number_input(
-    "4. Total Land Size (hectares)",
-    min_value=0.5,
-    max_value=100000.0,
-    value=100.0,
-    step=10.0,
-    help="1 hectare = 10,000 square meters — about the size of 1.5 football/soccer fields.",
-)
-st.sidebar.caption("💡 1 hectare is about 1.5 football/soccer fields (2.5 acres).")
-
-default_fert_per_ha = get_year_fertilizer_intensity(df, year=planning_year)
-suggested_fert_budget = round(float(total_land_ha) * float(default_fert_per_ha), 0)
-
-# Keep a friendly starting fertilizer budget matched to the initial farm size,
-# and offer a one-click sync button whenever the user adjusts land/year.
-if "fertilizer_budget_kg" not in st.session_state:
-    st.session_state["fertilizer_budget_kg"] = float(suggested_fert_budget)
-
-fertilizer_budget_kg = st.sidebar.number_input(
-    "5. Total Fertilizer Budget (kg)",
-    min_value=0.0,
-    max_value=50000000.0,
-    step=500.0,
-    key="fertilizer_budget_kg",
-    help=(
-        "Total kilograms of fertilizer you have for the whole farm. "
-        f"In {min(planning_year, 2020)}, the dataset's typical rate is about "
-        f"{default_fert_per_ha:.1f} kg per hectare."
-    ),
-)
-if abs(fertilizer_budget_kg - suggested_fert_budget) > 50.0:
-    if st.sidebar.button(
-        f"Match budget to typical rate ({suggested_fert_budget:,.0f} kg)",
-        help=(
-            f"Sets your fertilizer budget to {total_land_ha:,.1f} ha × "
-            f"{default_fert_per_ha:.1f} kg/ha."
-        ),
-    ):
-        st.session_state["fertilizer_budget_kg"] = float(suggested_fert_budget)
-        st.rerun()
-else:
-    st.sidebar.caption(
-        f"💡 Based on ~{default_fert_per_ha:.1f} kg/ha (typical dataset rate for {min(planning_year, 2020)})."
-    )
-
-rainfall_tier = st.sidebar.radio(
-    "6. Rainfall Scenario",
-    options=list(RAINFALL_TIERS.keys()),
-    index=list(RAINFALL_TIERS.keys()).index(DEFAULT_RAINFALL_TIER),
-    help="Pick whether you want to plan for a drier, typical, or wetter year than usual.",
-)
-rain_info = get_rainfall_info(
-    thresholds_df,
-    state=selected_state,
-    season=selected_season,
-    tier=rainfall_tier,
-)
-st.sidebar.info(
-    f"🌧️ **Estimated Rainfall:** {rain_info['rainfall_mm']:.0f} mm/year\n\n"
-    f"{RAINFALL_TIERS[rainfall_tier]['description']}\n\n"
-    f"Past range here: Dry **{rain_info['p25']:.0f}** | Normal **{rain_info['p50']:.0f}** | "
-    f"Wet **{rain_info['p75']:.0f}** mm"
-)
-
-preset_name = st.sidebar.selectbox(
-    "7. Planning Style",
-    options=list(OPTIMIZER_PRESETS.keys()),
-    index=list(OPTIMIZER_PRESETS.keys()).index(DEFAULT_PRESET),
-    help="Choose whether to spread risk across multiple crops or chase maximum total harvest.",
-)
-st.sidebar.caption(OPTIMIZER_PRESETS[preset_name]["description"])
-
-include_coconut = st.sidebar.checkbox(
-    "Include Coconut (Warning: counted in nuts, not tonnes)",
-    value=False,
-    help=(
-        "Leave this OFF for fair crop comparisons. In this dataset, Coconut yields "
-        "are recorded in individual nuts per hectare (thousands), while other crops "
-        "are recorded in tonnes per hectare."
-    ),
-)
-
-# Compute candidate crops early so Advanced Options can show per-crop fertilizer editor.
-candidate_crops_df = get_candidate_crops(
-    df,
-    state=selected_state,
-    season=selected_season,
-    include_coconut=include_coconut,
-)
-
-is_dry_selected = "dry" in rainfall_tier.lower()
-preset_default_max = float(
-    OPTIMIZER_PRESETS[preset_name]["dry_year_max_crop_share"]
-    if is_dry_selected
-    else OPTIMIZER_PRESETS[preset_name]["default_max_crop_share"]
-)
-
-fert_overrides: dict[str, float] = {}
-with st.sidebar.expander("⚙️ Advanced Options (Optional)"):
-    st.caption(
-        "Leave these as they are unless you want to test stricter limits or "
-        "custom fertilizer needs for specific crops."
-    )
-    use_custom_max_share = st.checkbox(
-        "Customize max land share per crop",
-        value=False,
-        help="When off, the app automatically uses your Planning Style's recommended cap.",
-    )
-    if use_custom_max_share:
-        max_crop_share_pct = st.slider(
-            "Max share of land per crop (%)",
-            min_value=5,
-            max_value=100,
-            value=int(round(preset_default_max * 100)),
-            step=5,
-            help="Stops any single crop from taking over too much of your farm.",
+    if result.crops_selected_count > 1:
+        bullets.append(
+            f"**Spreading risk ({preset}):** Rather than betting everything on one crop, "
+            f"your land is shared across **{result.crops_selected_count} crops** so one bad season "
+            f"hurts less."
         )
-        max_crop_share_arg: float | None = max_crop_share_pct / 100.0
-    else:
+    if "Dry Year" in rainfall_tier:
+        bullets.append(
+            "**Dry-Year caution:** Because you selected a Dry Year, we use a lower rainfall "
+            "estimate and advise avoiding putting too much land into one crop "
+            "*(Project Assumption — the dataset does not list exact crop water needs)*."
+        )
+    elif "Wet Year" in rainfall_tier:
+        bullets.append(
+            "**Wet-Year scenario:** Rainfall is set higher than average for this region based on "
+            "past records."
+        )
+    if not include_coconut:
+        bullets.append(
+            "**Why Coconut is hidden by default:** Coconut is counted in individual **nuts**, "
+            "while other crops are counted in **tonnes**, so mixing them would skew the math."
+        )
+    return bullets
+
+
+# ---------------------------------------------------------------------------
+# Load Data & Model
+# ---------------------------------------------------------------------------
+clean_df = cached_load_data()
+rainfall_thresholds = cached_rainfall_thresholds()
+data_summary = cached_data_summary()
+model = cached_load_model()
+metrics = cached_load_metrics()
+
+# ---------------------------------------------------------------------------
+# Sidebar — Simple Guided Inputs
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.markdown("## 🛠️ Plan Your Farm")
+    st.caption("Change any option below — your crop plan updates automatically.")
+
+    all_states = sorted(clean_df["State"].unique().tolist())
+    default_state_idx = all_states.index("Karnataka") if "Karnataka" in all_states else 0
+    selected_state = st.selectbox(
+        "1. Region / State",
+        options=all_states,
+        index=default_state_idx,
+        help="Choose the Indian state or union territory you want to plan for.",
+    )
+
+    state_seasons = sorted(
+        clean_df.loc[clean_df["State"] == selected_state, "Season"].unique().tolist()
+    )
+    default_season_idx = state_seasons.index("Kharif") if "Kharif" in state_seasons else 0
+    selected_season = st.selectbox(
+        "2. Growing Season",
+        options=state_seasons,
+        index=default_season_idx,
+        format_func=lambda s: SEASON_LABELS.get(s, s),
+        help="Pick when you plan to grow your crops.",
+    )
+
+    planning_year = st.slider(
+        "3. Planning Year",
+        min_value=1997,
+        max_value=2025,
+        value=2020,
+        help="Choose a year. Historical records go from 1997 to 2020; later years extend the trend.",
+    )
+    if planning_year > 2020:
         st.caption(
-            f"Using preset default cap: **{preset_default_max * 100:.0f}%** max per crop."
+            f"Note: Data ends in 2020, so {planning_year} extends historical patterns."
         )
-        max_crop_share_arg = None
 
-    min_crop_share_pct = st.slider(
-        "Min share of land per crop (%)",
-        min_value=0,
-        max_value=50,
-        value=0,
-        step=5,
-        help=(
-            "Keep at 0% to let the planner skip weaker crops. Raising this forces "
-            "every listed crop to get at least that percentage of your land."
-        ),
+    total_land_ha = st.number_input(
+        "4. Total Land Size (hectares)",
+        min_value=0.5,
+        max_value=100_000.0,
+        value=100.0,
+        step=5.0,
+        help="1 hectare is about 1.5 football/soccer fields (2.5 acres).",
     )
-    min_crop_share_arg = min_crop_share_pct / 100.0
+    st.caption("💡 1 hectare ≈ 1.5 football fields (2.5 acres).")
 
-    st.markdown("**Custom Fertilizer per Crop (optional)**")
+    default_fert_per_ha = get_year_fertilizer_intensity(clean_df, planning_year)
+    suggested_fert_budget = round(total_land_ha * default_fert_per_ha, 0)
+
+    if "fert_budget_kg" not in st.session_state:
+        st.session_state["fert_budget_kg"] = suggested_fert_budget
+
+    fertilizer_budget_kg = st.number_input(
+        "5. Fertilizer Budget (kg)",
+        min_value=0.0,
+        max_value=50_000_000.0,
+        value=float(st.session_state["fert_budget_kg"]),
+        step=500.0,
+        key="fert_budget_input",
+        help="Total fertilizer available across all your land.",
+    )
+    if st.button(
+        f"Use typical budget ({_format_num(suggested_fert_budget, 0)} kg)",
+        width="stretch",
+        help=f"Uses ~{_format_num(default_fert_per_ha, 1)} kg/ha from the dataset.",
+    ):
+        st.session_state["fert_budget_kg"] = suggested_fert_budget
+        st.rerun()
+
+    rainfall_tier_options = list(RAINFALL_TIERS.keys())
+    selected_rainfall_tier = st.selectbox(
+        "6. Rainfall Scenario",
+        options=rainfall_tier_options,
+        index=1,
+        help="Pick whether you expect less rain, normal rain, or more rain than usual.",
+    )
+    rainfall_info = get_rainfall_info(
+        rainfall_thresholds, selected_state, selected_season, selected_rainfall_tier
+    )
+    rainfall_mm = float(rainfall_info["rainfall_mm"])
     st.caption(
-        "Note: In this historical dataset, every crop in the same year shares **one national "
-        "fertilizer-per-hectare number**. Fill in the 'Custom kg/ha' column below if you want "
-        "to test crops that need more or less fertilizer."
+        f"🌧️ **{_format_num(rainfall_mm, 0)} mm/year** "
+        f"(usual range: {_format_num(rainfall_info['p25'], 0)}–{_format_num(rainfall_info['p75'], 0)} mm)"
     )
-    if not candidate_crops_df.empty:
-        editor_base = pd.DataFrame(
-            {
-                "Crop": candidate_crops_df["Crop"].tolist(),
-                "Default kg/ha": [round(default_fert_per_ha, 1)] * len(candidate_crops_df),
-                "Custom kg/ha": [None] * len(candidate_crops_df),
-            }
+
+    preset_options = list(OPTIMIZER_PRESETS.keys())
+    selected_preset = st.radio(
+        "7. Planning Style",
+        options=preset_options,
+        index=0,
+        format_func=lambda p: p,
+        help="Balanced spreads risk across crops; Max Production aims for the biggest total harvest; Dry-Year Safe is extra cautious.",
+    )
+    st.caption(OPTIMIZER_PRESETS[selected_preset]["description"])
+
+    include_coconut = st.checkbox(
+        "Include Coconut (nuts, not tonnes)",
+        value=False,
+        help="Off by default because Coconut is counted in individual nuts rather than tonnes.",
+    )
+
+    with st.expander("⚙️ Advanced Options (Optional)"):
+        default_cap_pct = int(OPTIMIZER_PRESETS[selected_preset]["default_max_crop_share"] * 100)
+        max_crop_share_pct = st.slider(
+            "Max share for any single crop (%)",
+            min_value=10,
+            max_value=100,
+            value=default_cap_pct,
+            step=5,
+            help="Lower values force more crop variety.",
         )
-        edited_fert = st.data_editor(
-            editor_base,
-            hide_index=True,
-            disabled=["Crop", "Default kg/ha"],
-            column_config={
-                "Crop": st.column_config.TextColumn("Crop"),
-                "Default kg/ha": st.column_config.NumberColumn(
-                    "Default kg/ha", format="%.1f"
-                ),
-                "Custom kg/ha": st.column_config.NumberColumn(
-                    "Custom kg/ha",
-                    min_value=0.0,
-                    max_value=5000.0,
-                    step=10.0,
-                    format="%.1f",
-                    help="Leave blank to use the default yearly rate.",
-                ),
-            },
-            key=f"fert_editor_{selected_state}_{selected_season}_{include_coconut}",
+        min_crop_share_pct = st.slider(
+            "Min share for each crop (%)",
+            min_value=0,
+            max_value=50,
+            value=0,
+            step=5,
+            help="Leave at 0% unless you want every listed crop planted.",
         )
-        for _, row in edited_fert.iterrows():
-            custom_val = row["Custom kg/ha"]
-            if pd.notna(custom_val):
-                fert_overrides[str(row["Crop"])] = float(custom_val)
-    else:
-        st.caption("No eligible crops for this combination to override.")
+        st.caption(
+            "In this dataset, every crop in the same year shares one national "
+            "fertilizer rate per hectare. Edit values below to test custom rates."
+        )
+        preview_candidates = get_candidate_crops(
+            clean_df, selected_state, selected_season, include_coconut=include_coconut
+        )
+        fert_overrides: dict[str, float] = {}
+        if not preview_candidates.empty:
+            editor_df = pd.DataFrame(
+                {
+                    "Crop": preview_candidates["Crop"].tolist(),
+                    "Default kg/ha": [round(default_fert_per_ha, 1)] * len(preview_candidates),
+                    "Custom kg/ha": [None] * len(preview_candidates),
+                }
+            )
+            edited = st.data_editor(
+                editor_df,
+                hide_index=True,
+                disabled=["Crop", "Default kg/ha"],
+                width="stretch",
+                key=f"fert_editor_{selected_state}_{selected_season}_{include_coconut}",
+            )
+            for _, row in edited.iterrows():
+                val = row["Custom kg/ha"]
+                if pd.notna(val):
+                    try:
+                        fval = float(val)
+                        if fval >= 0:
+                            fert_overrides[str(row["Crop"])] = fval
+                    except (TypeError, ValueError):
+                        pass
 
 # ---------------------------------------------------------------------------
-# Pre-compute AI predictions & optimizer result shared across Tabs 2, 3, 4
+# Compute Core Decision Data (Single Source of Truth)
 # ---------------------------------------------------------------------------
+candidate_crops_df = get_candidate_crops(
+    clean_df, selected_state, selected_season, include_coconut=include_coconut
+)
+
+pred_df = pd.DataFrame(columns=["Crop", "predicted_yield"])
 if not candidate_crops_df.empty:
     pred_df = predict_crop_yields(
         model=model,
@@ -549,877 +418,362 @@ if not candidate_crops_df.empty:
         state=selected_state,
         season=selected_season,
         year=planning_year,
-        rainfall_mm=rain_info["rainfall_mm"],
+        rainfall_mm=rainfall_mm,
         fert_per_ha=default_fert_per_ha,
     )
-    explorer_df = candidate_crops_df.merge(pred_df, on="Crop", how="left")
-    explorer_df["predicted_yield"] = explorer_df["predicted_yield"].round(3)
-    explorer_df["is_coconut"] = explorer_df["Crop"].isin(EXCLUDED_DEFAULT_CROPS)
+    crop_inputs_df = candidate_crops_df.merge(pred_df, on="Crop", how="left")
 else:
-    explorer_df = pd.DataFrame(
-        columns=[
-            "Crop",
-            "avg_yield",
-            "predicted_yield",
-            "median_rainfall_mm",
-            "avg_area_ha",
-            "years_observed",
-            "reliability_note",
-            "is_coconut",
-        ]
+    crop_inputs_df = pd.DataFrame(
+        columns=["Crop", "predicted_yield", "historical_avg_yield", "reliability_note"]
     )
 
 opt_result = optimize_crop_plan(
-    crop_yields_df=explorer_df,
-    total_land_ha=float(total_land_ha),
-    fertilizer_budget_kg=float(fertilizer_budget_kg),
-    default_fert_per_ha=float(default_fert_per_ha),
+    crop_yields_df=crop_inputs_df,
+    total_land_ha=total_land_ha,
+    fertilizer_budget_kg=fertilizer_budget_kg,
+    default_fert_per_ha=default_fert_per_ha,
     fert_overrides=fert_overrides or None,
-    preset=preset_name,
-    max_crop_share=max_crop_share_arg,
-    min_crop_share=min_crop_share_arg,
+    preset=selected_preset,
+    max_crop_share=max_crop_share_pct / 100.0,
+    min_crop_share=min_crop_share_pct / 100.0,
     include_coconut=include_coconut,
-    rainfall_tier=rainfall_tier,
+    rainfall_tier=selected_rainfall_tier,
 )
 
-baseline_plan_df = get_historical_baseline_plan(
-    df=df,
-    state=selected_state,
-    season=selected_season,
-    total_land_ha=float(total_land_ha),
+baseline_df = get_historical_baseline_plan(
+    clean_df,
+    selected_state,
+    selected_season,
+    total_land_ha=total_land_ha,
     include_coconut=include_coconut,
 )
-
-comparison_result = compare_plans(
+comparison = compare_plans(
     optimized_result=opt_result,
-    baseline_df=baseline_plan_df,
-    default_fert_per_ha=float(default_fert_per_ha),
+    baseline_df=baseline_df,
+    default_fert_per_ha=default_fert_per_ha,
     fert_overrides=fert_overrides or None,
 )
 
+season_friendly = SEASON_LABELS.get(selected_season, selected_season)
+unit_label = "mixed units (tonnes + nuts)" if (
+    include_coconut and not opt_result.allocation_df.empty and opt_result.allocation_df["is_coconut"].any()
+) else "tonnes"
+
 # ---------------------------------------------------------------------------
-# 5 Top-Level Tabs
+# Hero Header
 # ---------------------------------------------------------------------------
-tab_overview, tab_explorer, tab_optimizer, tab_compare, tab_model = st.tabs(
+st.markdown(
+    """
+    <div class="hero-box">
+      <div class="hero-title">🌱 Agri-Decisions — Simple Crop Planning</div>
+      <p class="hero-sub">
+        Pick your region, season, land size, and budget on the left.
+        We recommend a clear, easy-to-follow crop plan — no farming or math background needed.
+      </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ---------------------------------------------------------------------------
+# 3 Clean, Decision-First Tabs
+# ---------------------------------------------------------------------------
+tab_plan, tab_compare, tab_about = st.tabs(
     [
-        "🏠 Overview & Data Health",
-        "📈 Yield Explorer",
-        "🧮 Resource Optimizer",
-        "⚖️ Historical Comparison",
-        "🤖 Model & Limitations",
+        "✅ My Crop Plan",
+        "⚖️ Plan vs. Past Practice",
+        "ℹ️ How It Works & Limits",
     ]
 )
 
 # ===========================================================================
-# TAB 1: OVERVIEW & DATA HEALTH
+# TAB 1: MY CROP PLAN (The Main Decision Screen)
 # ===========================================================================
-with tab_overview:
-    st.subheader("Welcome! How to use this app in 3 simple steps")
-    render_badges(["From Data"])
+with tab_plan:
+    _render_badges(["Your Input", "AI Estimate", "From Data", "Project Assumption"])
 
-    step_cols = st.columns(3)
-    with step_cols[0]:
-        st.markdown(
-            """
-            <div class="soft-card">
-                <h4><span class="step-number">1</span>Pick your place &amp; season</h4>
-                <p>Use the menu on the left to choose an Indian state, a growing season
-                (like monsoon <b>Kharif</b> or winter <b>Rabi</b>), and a rainfall year
-                (Dry, Normal, or Wet).</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with step_cols[1]:
-        st.markdown(
-            """
-            <div class="soft-card">
-                <h4><span class="step-number">2</span>Explore past &amp; expected yields</h4>
-                <p>Open <b>Yield Explorer</b> to see how crops performed over time and how
-                our AI estimates expected harvest per hectare for your chosen year.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with step_cols[2]:
-        st.markdown(
-            """
-            <div class="soft-card">
-                <h4><span class="step-number">3</span>Get a simple land plan</h4>
-                <p>Open <b>Resource Optimizer</b> to see how to split your hectares across
-                crops, then compare that plan to history in <b>Historical Comparison</b>.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    st.markdown("### Dataset at a Glance")
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric(
-        "Historical Records",
-        f"{data_summary['row_count']:,}",
-        help="Each row represents one crop grown in one Indian state during one season and year.",
-    )
-    m2.metric(
-        "Years Covered",
-        f"{data_summary['year_min']}–{data_summary['year_max']}",
-        help="24 years of records. We train the AI on 1997–2016 and test it on newer years (2017–2020).",
-    )
-    m3.metric(
-        "States Included",
-        f"{data_summary['unique_states_count']}",
-        help="Number of Indian states and union territories represented in the dataset.",
-    )
-    m4.metric(
-        "Crops Tracked",
-        f"{data_summary['unique_crops_count']}",
-        help="Total distinct crops recorded, including Coconut (turned off by default).",
-    )
-
-    st.markdown("### Things to Know About This Dataset")
-    st.caption(
-        "Real-world data always has quirks. Instead of hiding or deleting unusual rows, "
-        "this app flags them clearly in plain English."
-    )
-    quirks = data_summary["data_quirks"]
-    q1, q2 = st.columns(2)
-    with q1:
-        st.markdown(
-            f"""
-            <div class="soft-card">
-                <h4>🥥 Coconut is counted in nuts, not tonnes</h4>
-                <p>There are <b>{quirks['coconut_stats']['row_count']:,} Coconut rows</b> with a
-                typical yield of <b>{quirks['coconut_stats']['median_yield']:,.0f} nuts per hectare</b>.
-                Other crops are counted in <b>tonnes per hectare</b> (usually under 100). Mixing them
-                would distort totals, so Coconut is turned off by default.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with q2:
-        fert_check = quirks["constant_fert_per_year_check"]
-        st.markdown(
-            f"""
-            <div class="soft-card">
-                <h4>🧪 Same fertilizer per hectare across a year</h4>
-                <p>Inside any single year, fertilizer per hectare is practically identical for every
-                crop and state (in {fert_check['latest_year']}, about
-                <b>{fert_check['latest_year_fert_kg_per_ha']:.1f} kg/ha</b>). It acts like a yearly
-                national average — you can enter custom per-crop rates in <i>Advanced Options</i>.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    st.write("")
-    q3, q4 = st.columns(2)
-    with q3:
-        st.markdown(
-            f"""
-            <div class="soft-card">
-                <h4>0️⃣ {quirks['zero_yield_count']:,} zero-yield rows flagged</h4>
-                <p>These records show a yield of <b>0</b> (for example, failed harvests or tiny
-                output rounded down). We keep them in the dataset so averages remain honest.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with q4:
-        st.markdown(
-            f"""
-            <div class="soft-card">
-                <h4>🔍 {quirks['yield_mismatch_count']:,} rows where Yield ≠ Production ÷ Area</h4>
-                <p>In these rows, the reported yield differs from <i>Production ÷ Area</i> by more
-                than 1.0 unit — usually due to state-level averaging across districts or Coconut's
-                different counting unit.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    st.markdown("### Most Recorded Crops & States")
-    c_left, c_right = st.columns(2)
-    with c_left:
-        top_crops = pd.DataFrame(
-            list(data_summary["top_crops_by_records_excluding_coconut"].items()),
-            columns=["Crop", "Records"],
-        ).sort_values("Records", ascending=True)
-        fig_crops = px.bar(
-            top_crops,
-            x="Records",
-            y="Crop",
-            orientation="h",
-            title="Top 10 Most Recorded Crops (excluding Coconut)",
-            color_discrete_sequence=["#2E7D32"],
-            labels={"Records": "Number of historical records", "Crop": ""},
-        )
-        st.plotly_chart(apply_chart_theme(fig_crops, 360), width="stretch")
-
-    with c_right:
-        top_states = pd.DataFrame(
-            list(data_summary["top_states_by_records"].items()),
-            columns=["State", "Records"],
-        ).sort_values("Records", ascending=True)
-        fig_states = px.bar(
-            top_states,
-            x="Records",
-            y="State",
-            orientation="h",
-            title="Top 10 States by Number of Records",
-            color_discrete_sequence=["#558B2F"],
-            labels={"Records": "Number of historical records", "State": ""},
-        )
-        st.plotly_chart(apply_chart_theme(fig_states, 360), width="stretch")
-
-    with st.expander("📖 Beginner's Glossary — Everyday definitions of key terms"):
-        glossary_cols = st.columns(2)
-        items = list(GLOSSARY.items())
-        for idx, (term, definition) in enumerate(items):
-            with glossary_cols[idx % 2]:
-                st.markdown(f"**{term}:** {definition}")
-
-# ===========================================================================
-# TAB 2: YIELD EXPLORER
-# ===========================================================================
-with tab_explorer:
-    friendly_season = SEASON_LABELS.get(selected_season, selected_season)
-    st.subheader(f"Yield Explorer: {selected_state} — {friendly_season}")
-    render_badges(["From Data", "AI Estimate", "Your Input"])
-
-    st.markdown(
-        f"""
-        <div class="summary-banner">
-            Showing historical harvests for <b>{selected_state}</b> during <b>{friendly_season}</b>,
-            plus AI yield estimates for <b>{planning_year}</b> under a
-            <b>{RAINFALL_TIERS[rainfall_tier]['short_label']}</b>
-            (<b>{rain_info['rainfall_mm']:.0f} mm</b> of rain per year).
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    hist_subset = df.loc[
-        (df["State"] == selected_state) & (df["Season"] == selected_season)
-    ].copy()
-    if not include_coconut:
-        hist_subset = hist_subset.loc[~hist_subset["is_coconut"]].copy()
-
-    if hist_subset.empty or explorer_df.empty:
-        st.warning(
-            "There are no matching crop records for this state and season with your current "
-            "filters. Try turning on 'Include Coconut' or picking a different season."
-        )
-    else:
-        available_crops = explorer_df["Crop"].tolist()
-        default_chart_crops = available_crops[: min(5, len(available_crops))]
-        chosen_chart_crops = st.multiselect(
-            "Pick crops to display in the historical charts below:",
-            options=available_crops,
-            default=default_chart_crops,
-            help="Selecting fewer crops makes the trend lines easier to read.",
-        )
-
-        if chosen_chart_crops:
-            plot_hist = hist_subset.loc[hist_subset["Crop"].isin(chosen_chart_crops)].copy()
-            yearly_trend = (
-                plot_hist.groupby(["Crop_Year", "Crop"], as_index=False)["Yield"].mean()
-            )
-
-            col_trend, col_rain = st.columns(2)
-            with col_trend:
-                fig_trend = px.line(
-                    yearly_trend,
-                    x="Crop_Year",
-                    y="Yield",
-                    color="Crop",
-                    markers=True,
-                    title="Past Harvest Yield Over Time (From Data)",
-                    color_discrete_sequence=CHART_COLORS,
-                    labels={
-                        "Crop_Year": "Year",
-                        "Yield": (
-                            "Yield (mixed units)"
-                            if include_coconut and plot_hist["is_coconut"].any()
-                            else "Yield (tonnes per hectare)"
-                        ),
-                    },
-                )
-                fig_trend.add_vline(
-                    x=planning_year,
-                    line_dash="dot",
-                    line_color="#555555",
-                    annotation_text=f"Year {planning_year}",
-                    annotation_position="top left",
-                )
-                st.plotly_chart(apply_chart_theme(fig_trend, 400), width="stretch")
-
-            with col_rain:
-                fig_scatter = px.scatter(
-                    plot_hist,
-                    x="Annual_Rainfall",
-                    y="Yield",
-                    color="Crop",
-                    hover_data=["Crop_Year"],
-                    title="Rainfall vs. Past Yield (From Data)",
-                    color_discrete_sequence=CHART_COLORS,
-                    labels={
-                        "Annual_Rainfall": "Annual Rainfall (mm)",
-                        "Yield": (
-                            "Yield (mixed units)"
-                            if include_coconut and plot_hist["is_coconut"].any()
-                            else "Yield (tonnes per hectare)"
-                        ),
-                    },
-                )
-                fig_scatter.add_vline(
-                    x=rain_info["rainfall_mm"],
-                    line_dash="dash",
-                    line_color="#1565C0",
-                    annotation_text=f"{RAINFALL_TIERS[rainfall_tier]['short_label']}: {rain_info['rainfall_mm']:.0f} mm",
-                    annotation_position="top right",
-                )
-                st.plotly_chart(apply_chart_theme(fig_scatter, 400), width="stretch")
-        else:
-            st.info("Select at least one crop above to display the trend and rainfall charts.")
-
-        st.markdown("### All Crops Grown Here: Past Average vs. AI Estimate")
-        st.caption(
-            "Compare each crop's historical average (**From Data**) with the AI model's forecast "
-            "for your chosen year and rainfall scenario (**AI Estimate**)."
-        )
-
-        display_explorer = explorer_df[
-            [
-                "Crop",
-                "avg_yield",
-                "predicted_yield",
-                "years_observed",
-                "median_rainfall_mm",
-                "reliability_note",
-            ]
-        ].copy()
-        display_explorer = display_explorer.rename(
-            columns={
-                "avg_yield": "Historical Avg Yield [From Data]",
-                "predicted_yield": f"AI Forecast Yield ({planning_year}) [AI Estimate]",
-                "years_observed": "Years Recorded",
-                "median_rainfall_mm": "Typical Rain (mm)",
-                "reliability_note": "Data Reliability",
-            }
-        )
-        st.dataframe(
-            display_explorer,
-            hide_index=True,
-            width="stretch",
-            column_config={
-                "Historical Avg Yield [From Data]": st.column_config.NumberColumn(format="%.2f"),
-                f"AI Forecast Yield ({planning_year}) [AI Estimate]": st.column_config.NumberColumn(
-                    format="%.2f"
-                ),
-                "Typical Rain (mm)": st.column_config.NumberColumn(format="%.0f"),
-            },
-        )
-
-        st.caption(
-            "💡 **What is Yield?** It is how much crop you harvest from 1 hectare of land "
-            "(about 1.5 football fields), usually measured in **tonnes per hectare** "
-            "(except Coconut, counted in individual nuts)."
-        )
-
-# ===========================================================================
-# TAB 3: RESOURCE OPTIMIZER
-# ===========================================================================
-with tab_optimizer:
-    st.subheader("Suggested Crop Plan for Your Farm")
-    render_badges(["From Data", "AI Estimate", "Your Input", "Project Assumption"])
-
-    has_coco_in_alloc = (
-        bool(opt_result.allocation_df["is_coconut"].any())
-        if not opt_result.allocation_df.empty and "is_coconut" in opt_result.allocation_df.columns
-        else False
-    )
-    unit_text = harvest_unit_label(include_coconut, has_coco_in_alloc)
-
-    if opt_result.status != "Optimal":
-        if opt_result.status == "Empty":
-            st.warning(f"⚠️ **No crops to plan with:** {opt_result.message}")
-        else:
-            st.error(f"🛑 **Could not build a valid plan ({opt_result.status}):** {opt_result.message}")
-
+    if opt_result.status != "Optimal" or opt_result.allocation_df.empty:
+        st.error(f"**No plan could be created yet:** {opt_result.message}")
         if opt_result.suggestions:
-            st.markdown("#### Easy ways to fix this:")
+            st.markdown("**How to fix this:**")
             for tip in opt_result.suggestions:
                 st.markdown(f"- {tip}")
-        if opt_result.warnings:
-            with st.expander("See notes about your current settings"):
-                for w in opt_result.warnings:
-                    st.write(f"- {w}")
     else:
-        # Big plain-English recommendation summary
+        alloc = opt_result.allocation_df.copy()
         st.markdown(
             f"""
-            <div class="summary-banner">
-                <b>📋 Plain-English Recommendation:</b><br/>
-                {opt_result.message}
+            <div class="decision-card">
+              <strong>Recommended Decision ({selected_state} · {season_friendly} · {planning_year}):</strong><br>
+              Plant <strong>{opt_result.crops_selected_count} crop(s)</strong> across
+              <strong>{_format_num(opt_result.total_land_used_ha)} of {_format_num(opt_result.total_land_budget_ha)} hectares</strong>
+              using <strong>{_format_num(opt_result.total_fertilizer_used_kg, 0)} kg</strong> of fertilizer.
+              Expected total harvest: <strong>{_format_num(opt_result.total_estimated_production)} {unit_label}</strong>.
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        # KPI cards
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric(
-            "Land Used",
-            f"{opt_result.total_land_used_ha:,.1f} / {opt_result.total_land_budget_ha:,.1f} ha",
-            f"{opt_result.land_used_pct:.1f}% of farm",
-        )
-        k2.metric(
-            "Fertilizer Used",
-            f"{opt_result.total_fertilizer_used_kg:,.0f} / {opt_result.total_fertilizer_budget_kg:,.0f} kg",
-            f"{opt_result.fertilizer_used_pct:.1f}% of budget",
-        )
-        k3.metric(
-            "Estimated Total Harvest",
-            f"{opt_result.total_estimated_production:,.1f}",
-            unit_text,
-            delta_color="off",
-        )
-        k4.metric(
-            "Crops Selected",
-            f"{opt_result.crops_selected_count}",
-            f"Style: {opt_result.preset}",
-            delta_color="off",
-        )
+        # Key numbers at a glance
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Land Used", f"{_format_num(opt_result.total_land_used_ha)} ha", f"{_format_num(opt_result.land_used_pct, 0)}% of budget")
+        m2.metric("Fertilizer Used", f"{_format_num(opt_result.total_fertilizer_used_kg, 0)} kg", f"{_format_num(opt_result.fertilizer_used_pct, 0)}% of budget")
+        m3.metric("Crops Chosen", f"{opt_result.crops_selected_count}")
+        m4.metric("Est. Total Harvest", f"{_format_num(opt_result.total_estimated_production)}", unit_label)
 
-        # Friendly progress bars
-        p1, p2 = st.columns(2)
-        with p1:
-            st.write(f"**Land Budget Used:** {opt_result.land_used_pct:.1f}%")
-            st.progress(min(1.0, max(0.0, opt_result.land_used_pct / 100.0)))
-        with p2:
-            st.write(f"**Fertilizer Budget Used:** {opt_result.fertilizer_used_pct:.1f}%")
-            st.progress(min(1.0, max(0.0, opt_result.fertilizer_used_pct / 100.0)))
+        # Budget progress bars
+        b1, b2 = st.columns(2)
+        with b1:
+            st.caption(f"Land Budget Used ({_format_num(opt_result.land_used_pct, 0)}%)")
+            st.progress(min(max(opt_result.land_used_pct / 100.0, 0.0), 1.0))
+        with b2:
+            st.caption(f"Fertilizer Budget Used ({_format_num(opt_result.fertilizer_used_pct, 0)}%)")
+            st.progress(min(max(opt_result.fertilizer_used_pct / 100.0, 0.0), 1.0))
 
-        # Charts for planted crops
-        planted_df = opt_result.allocation_df.loc[
-            opt_result.allocation_df["allocated_ha"] > 0
-        ].copy()
+        st.markdown("")
+        col_chart, col_why = st.columns([1.3, 1.0], gap="large")
 
-        if not planted_df.empty:
-            ch_left, ch_right = st.columns(2)
-            with ch_left:
-                bar_df = planted_df.sort_values("allocated_ha", ascending=True)
-                fig_alloc = px.bar(
-                    bar_df,
-                    x="allocated_ha",
-                    y="Crop",
-                    orientation="h",
-                    text="land_share_pct",
-                    title="Recommended Hectares per Crop",
-                    color="Crop",
-                    color_discrete_sequence=CHART_COLORS,
-                    labels={"allocated_ha": "Land Allocated (hectares)", "Crop": ""},
-                )
-                fig_alloc.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
-                fig_alloc.update_layout(showlegend=False)
-                st.plotly_chart(apply_chart_theme(fig_alloc, 370), width="stretch")
-
-            with ch_right:
-                fig_donut = px.pie(
-                    planted_df,
-                    names="Crop",
-                    values="allocated_ha",
-                    hole=0.45,
-                    title="Share of Your Land by Crop",
-                    color_discrete_sequence=CHART_COLORS,
-                )
-                fig_donut.update_traces(textposition="inside", textinfo="percent+label")
-                st.plotly_chart(apply_chart_theme(fig_donut, 370), width="stretch")
-        else:
-            st.info(
-                "No hectares were planted with your current limits. Check the notes and suggestions below."
+        with col_chart:
+            st.markdown("#### Recommended Land Split (hectares)")
+            chart_df = alloc.sort_values("allocated_ha", ascending=True)
+            fig_alloc = px.bar(
+                chart_df,
+                x="allocated_ha",
+                y="Crop",
+                orientation="h",
+                text=chart_df["land_share_pct"].map(lambda v: f"{v:.1f}%"),
+                color="allocated_ha",
+                color_continuous_scale=["#81C784", "#2E7D32"],
+                labels={"allocated_ha": "Hectares Planted", "Crop": ""},
             )
+            fig_alloc.update_traces(textposition="outside", cliponaxis=False)
+            fig_alloc.update_layout(coloraxis_showscale=False)
+            _apply_clean_layout(fig_alloc, height=max(260, len(chart_df) * 46), show_legend=False)
+            st.plotly_chart(fig_alloc, width="stretch")
 
-        # Full allocation table
-        st.markdown("### Full Crop-by-Crop Breakdown")
-        table_df = opt_result.allocation_df[
-            [
-                "Crop",
-                "allocated_ha",
-                "land_share_pct",
-                "predicted_yield",
-                "estimated_production",
-                "fert_per_ha_used",
-                "fertilizer_used_kg",
-                "is_fert_override",
-            ]
-        ].rename(
-            columns={
-                "allocated_ha": "Land (ha)",
-                "land_share_pct": "Share of Farm (%)",
-                "predicted_yield": "AI Yield per ha",
-                "estimated_production": f"Est. Harvest ({unit_text})",
-                "fert_per_ha_used": "Fertilizer Rate (kg/ha)",
-                "fertilizer_used_kg": "Total Fertilizer (kg)",
-                "is_fert_override": "Custom Rate?",
+        with col_why:
+            st.markdown("#### Why We Suggest This Plan")
+            for bullet in _build_reason_bullets(
+                opt_result,
+                selected_state,
+                season_friendly,
+                selected_rainfall_tier,
+                selected_preset,
+                include_coconut,
+            ):
+                st.markdown(f"- {bullet}")
+
+            if opt_result.warnings:
+                with st.expander("⚠️ Notes & Warnings", expanded=False):
+                    for w in opt_result.warnings:
+                        st.warning(w)
+            if opt_result.suggestions:
+                st.markdown("**Tips to adjust your plan:**")
+                for tip in opt_result.suggestions:
+                    st.markdown(f"- {tip}")
+
+        st.markdown("#### Action Table: Exactly What to Plant")
+        display_df = pd.DataFrame(
+            {
+                "Crop": alloc["Crop"],
+                "Land to Plant (ha)": alloc["allocated_ha"].round(2),
+                "Share of Land (%)": alloc["land_share_pct"].round(1),
+                "AI Est. Yield (per ha)": alloc["predicted_yield"].round(2),
+                f"Est. Harvest ({unit_label})": alloc["estimated_production"].round(2),
+                "Fertilizer Needed (kg)": alloc["fertilizer_used_kg"].round(0),
             }
         )
-        st.dataframe(
-            table_df,
-            hide_index=True,
-            width="stretch",
-            column_config={
-                "Land (ha)": st.column_config.NumberColumn(format="%.2f"),
-                "Share of Farm (%)": st.column_config.NumberColumn(format="%.1f%%"),
-                "AI Yield per ha": st.column_config.NumberColumn(format="%.2f"),
-                f"Est. Harvest ({unit_text})": st.column_config.NumberColumn(format="%.2f"),
-                "Fertilizer Rate (kg/ha)": st.column_config.NumberColumn(format="%.1f"),
-                "Total Fertilizer (kg)": st.column_config.NumberColumn(format="%.0f"),
-            },
+        st.dataframe(display_df, hide_index=True, width="stretch")
+
+        csv_bytes = display_df.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            "⬇️ Download My Crop Plan (CSV)",
+            data=csv_bytes,
+            file_name=f"agri_plan_{selected_state.lower().replace(' ', '_')}_{selected_season.lower()}_{planning_year}.csv",
+            mime="text/csv",
         )
 
-        # Warnings & suggestions
-        if opt_result.suggestions:
-            st.info(
-                "**💡 Suggestions to improve or adjust this plan:**\n"
-                + "\n".join(f"- {s}" for s in opt_result.suggestions)
-            )
-        if opt_result.warnings:
-            with st.expander(f"ℹ️ Important notes & assumptions ({len(opt_result.warnings)})"):
-                for w in opt_result.warnings:
-                    st.markdown(f"- {w}")
-
-        # Optional beginner math explainer
-        with st.expander("🧮 How the math works (optional)"):
-            st.markdown(
-                f"""
-                Behind the scenes, this app uses a classic planning method called **Linear Programming**
-                (solved here with **{opt_result.solver_used or 'PuLP / SciPy'}**). You can think of it
-                like packing a suitcase to fit the most value inside your weight limit:
-
-                1. **Goal:** Get the highest total estimated harvest across all your crops.
-                2. **Land Rule:** Total hectares planted cannot be more than **{opt_result.total_land_budget_ha:,.1f} ha**.
-                3. **Fertilizer Rule:** Total fertilizer used cannot be more than **{opt_result.total_fertilizer_budget_kg:,.0f} kg**.
-                4. **Diversity Rule:** No single crop can take more than **{opt_result.max_crop_share_used * 100:.0f}%**
-                   of your land (and every crop must take at least **{opt_result.min_crop_share_used * 100:.0f}%**).
-
-                *Remember:* This is a **decision-support estimate**, not a guarantee. Real farms also
-                depend on irrigation water, soil health, pests, and market prices.
-                """
-            )
 
 # ===========================================================================
-# TAB 4: HISTORICAL COMPARISON
+# TAB 2: PLAN VS. PAST PRACTICE
 # ===========================================================================
 with tab_compare:
-    st.subheader("Our Suggested Plan vs. Historical State Land Split")
-    render_badges(["From Data", "AI Estimate", "Your Input"])
+    st.markdown("### How Does This Compare to Past Farming Here?")
+    st.caption(
+        f"Comparing your suggested **{selected_preset}** plan against how farmers in "
+        f"**{selected_state}** typically split land during **{season_friendly}**."
+    )
 
-    if not comparison_result.get("has_baseline"):
-        st.warning(
-            "No historical baseline mix is available for this exact state, season, and filter "
-            "combination. Try another state or season in the left sidebar."
-        )
+    if opt_result.status != "Optimal" or baseline_df.empty:
+        st.info("Adjust your sidebar settings until a valid crop plan is created to compare it with past history.")
     else:
         st.markdown(
-            f"""
-            <div class="summary-banner">
-                <b>📊 Key Takeaway:</b> {comparison_result['takeaway']}
-            </div>
-            """,
+            f'<div class="decision-card"><strong>Bottom Line:</strong> {comparison["takeaway"]}</div>',
             unsafe_allow_html=True,
         )
 
-        opt_m = comparison_result["optimized"]
-        base_m = comparison_result["baseline"]
-        diff_m = comparison_result["diff"]
+        opt_m = comparison["optimized"]
+        diff = comparison["diff"]
 
-        d1, d2, d3, d4, d5 = st.columns(5)
-        d1.metric(
-            "Est. Harvest",
-            f"{opt_m['estimated_production']:,.1f}",
-            f"{diff_m['estimated_production']:+,.1f} ({diff_m['estimated_production_pct']:+.1f}%)",
-            help="Our AI-based plan total compared with scaling past state crop shares to your farm size.",
+        c1, c2, c3 = st.columns(3)
+        c1.metric(
+            f"Est. Harvest ({unit_label})",
+            _format_num(opt_m["estimated_production"]),
+            delta=f"{diff['estimated_production']:+,.1f} vs. past mix",
         )
-        d2.metric(
-            "Land Used (ha)",
-            f"{opt_m['land_used_ha']:,.1f}",
-            f"{diff_m['land_used_ha']:+,.1f} ha",
-        )
-        d3.metric(
-            "Fertilizer (kg)",
-            f"{opt_m['fertilizer_used_kg']:,.0f}",
-            f"{diff_m['fertilizer_used_kg']:+,.0f} kg",
-        )
-        d4.metric(
+        c2.metric(
             "Crops Planted",
             f"{opt_m['crops_count']}",
-            f"{diff_m['crops_count']:+d} vs history ({base_m['crops_count']})",
-            delta_color="off",
+            delta=f"{diff['crops_count']:+d} vs. past mix",
         )
-        d5.metric(
-            "Biggest Single Crop",
-            f"{opt_m['top_crop_share_pct']:.1f}%",
-            f"{diff_m['top_crop_share_pct']:+.1f}% pts vs history ({base_m['top_crop_share_pct']:.1f}%)",
-            delta_color="off",
+        c3.metric(
+            "Biggest Single Crop Share",
+            f"{_format_num(opt_m['top_crop_share_pct'])}%",
+            delta=f"{diff['top_crop_share_pct']:+.1f}% vs. past mix",
+            delta_color="inverse",
         )
 
-        # Build side-by-side comparison table
-        opt_alloc_sub = opt_result.allocation_df[
-            ["Crop", "allocated_ha", "land_share_pct"]
-        ].rename(
-            columns={
-                "allocated_ha": "Suggested Plan (ha)",
-                "land_share_pct": "Suggested Share (%)",
-            }
+        # Build clean side-by-side comparison bar chart (top 8 crops combined)
+        opt_part = opt_result.allocation_df[["Crop", "allocated_ha"]].rename(
+            columns={"allocated_ha": "Suggested Plan (ha)"}
         )
-        base_sub = baseline_plan_df[["Crop", "allocated_ha", "share_pct"]].rename(
-            columns={
-                "allocated_ha": "Historical Mix (ha)",
-                "share_pct": "Historical Share (%)",
-            }
+        base_part = baseline_df[["Crop", "allocated_ha"]].rename(
+            columns={"allocated_ha": "Past Typical Split (ha)"}
         )
-        merged_cmp = pd.merge(opt_alloc_sub, base_sub, on="Crop", how="outer")
-        for num_col in (
-            "Suggested Plan (ha)",
-            "Suggested Share (%)",
-            "Historical Mix (ha)",
-            "Historical Share (%)",
-        ):
-            merged_cmp[num_col] = pd.to_numeric(merged_cmp[num_col], errors="coerce").fillna(0.0)
-        merged_cmp["Change (ha)"] = (
-            merged_cmp["Suggested Plan (ha)"] - merged_cmp["Historical Mix (ha)"]
-        ).round(2)
-        merged_cmp = merged_cmp.sort_values(
-            ["Suggested Plan (ha)", "Historical Mix (ha)"], ascending=[False, False]
-        ).reset_index(drop=True)
+        merged = opt_part.merge(base_part, on="Crop", how="outer")
+        merged["Suggested Plan (ha)"] = merged["Suggested Plan (ha)"].fillna(0.0)
+        merged["Past Typical Split (ha)"] = merged["Past Typical Split (ha)"].fillna(0.0)
+        merged["total"] = merged["Suggested Plan (ha)"] + merged["Past Typical Split (ha)"]
+        merged = merged.sort_values("total", ascending=False).head(8)
 
-        # Show top 12 crops in chart so labels stay clean and legible
-        chart_cmp = merged_cmp.head(12).copy()
-        melted_cmp = chart_cmp.melt(
-            id_vars="Crop",
-            value_vars=["Suggested Plan (ha)", "Historical Mix (ha)"],
+        long_df = merged.melt(
+            id_vars=["Crop"],
+            value_vars=["Suggested Plan (ha)", "Past Typical Split (ha)"],
             var_name="Plan",
             value_name="Hectares",
         )
+
+        st.markdown("#### Land Split: Suggested Plan vs. Past Typical Split (Top Crops)")
         fig_cmp = px.bar(
-            melted_cmp,
+            long_df,
             x="Crop",
             y="Hectares",
             color="Plan",
             barmode="group",
-            title=f"Land Split Comparison in {selected_state} ({selected_season}) — Top Crops",
             color_discrete_map={
                 "Suggested Plan (ha)": "#2E7D32",
-                "Historical Mix (ha)": "#90A4AE",
+                "Past Typical Split (ha)": "#90A4AE",
             },
-            labels={"Hectares": "Hectares Allocated", "Crop": ""},
+            labels={"Hectares": "Hectares Planted", "Crop": ""},
         )
-        st.plotly_chart(apply_chart_theme(fig_cmp, 420), width="stretch")
+        _apply_clean_layout(fig_cmp, height=380, show_legend=True, bottom_margin=85)
+        st.plotly_chart(fig_cmp, width="stretch")
 
-        st.markdown("### Side-by-Side Table")
-        st.caption(
-            "The **Historical Mix** divides your farm in the exact same proportions recorded "
-            "historically in this state and season."
-        )
-        st.dataframe(
-            merged_cmp,
-            hide_index=True,
-            width="stretch",
-            column_config={
-                "Suggested Plan (ha)": st.column_config.NumberColumn(format="%.2f"),
-                "Suggested Share (%)": st.column_config.NumberColumn(format="%.1f%%"),
-                "Historical Mix (ha)": st.column_config.NumberColumn(format="%.2f"),
-                "Historical Share (%)": st.column_config.NumberColumn(format="%.1f%%"),
-                "Change (ha)": st.column_config.NumberColumn(format="%+.2f"),
-            },
-        )
 
 # ===========================================================================
-# TAB 5: MODEL & LIMITATIONS
+# TAB 3: HOW IT WORKS & LIMITS
 # ===========================================================================
-with tab_model:
-    st.subheader("How Our AI Predicts Yields — And What It Cannot Do")
-    render_badges(["From Data", "AI Estimate", "Project Assumption"])
-
-    selected_model_name = metrics["selected_model"]
-    st.markdown(
-        f"""
-        <div class="summary-banner">
-            <b>🏆 Selected AI Model: {selected_model_name}</b>
-            (file size: {metrics['model_file_size_mb']:.2f} MB)<br/>
-            We trained all 3 models on older years (<b>{metrics['train_split']['years']}</b>,
-            {metrics['train_split']['row_count']:,} rows) and tested them on newer unseen years
-            (<b>{metrics['test_split']['years']}</b>, {metrics['test_split']['row_count']:,} rows)
-            so we measure how well they predict the future — not just how well they memorize the past.
-        </div>
-        """,
-        unsafe_allow_html=True,
+with tab_about:
+    st.markdown("### How Reliable Is This App?")
+    st.caption(
+        "We tested 3 simple methods on future years they had never seen before "
+        "(trained on 1997–2016, tested on 2017–2020) so you can trust the numbers honestly."
     )
 
-    st.info(f"**Why we chose {selected_model_name}:** {metrics['selection_reason']}")
-
-    # Prepare comparison DataFrame
-    comp_rows = []
-    for entry in metrics["comparison"]:
-        comp_rows.append(
-            {
-                "Model": friendly_model_label(entry["model_name"], selected_model_name),
-                "Raw Name": entry["model_name"],
-                "Description": entry["description"],
-                "Fit Time (s)": entry["fit_time_seconds"],
-                "Non-Coconut MAE": entry["non_coconut"]["MAE"],
-                "Non-Coconut RMSE": entry["non_coconut"]["RMSE"],
-                "Non-Coconut R²": entry["non_coconut"]["R2"],
-                "All-Crop MAE": entry["all_crops"]["MAE"],
-                "All-Crop RMSE": entry["all_crops"]["RMSE"],
-                "All-Crop R²": entry["all_crops"]["R2"],
-            }
+    comp_rows = metrics.get("comparison", [])
+    winner_name = metrics.get("selected_model", "")
+    if comp_rows:
+        st.markdown("#### Average Prediction Error on Regular Crops (Lower Is Better)")
+        st.caption(
+            "Coconut is counted in nuts instead of tonnes, so we check regular crops "
+            "separately to make a fair comparison."
         )
-    comp_df = pd.DataFrame(comp_rows)
-
-    col_m1, col_m2 = st.columns(2)
-    with col_m1:
-        nc_melted = comp_df.melt(
-            id_vars="Model",
-            value_vars=["Non-Coconut MAE", "Non-Coconut RMSE"],
-            var_name="Metric",
+        err_df = pd.DataFrame(
+            [
+                {
+                    "Model": f"{row['model_name']} (Selected)" if row["model_name"] == winner_name else row["model_name"],
+                    "Typical Error (MAE)": row["non_coconut"]["MAE"],
+                    "Big-Miss Error (RMSE)": row["non_coconut"]["RMSE"],
+                }
+                for row in comp_rows
+            ]
+        )
+        err_long = err_df.melt(
+            id_vars=["Model"],
+            value_vars=["Typical Error (MAE)", "Big-Miss Error (RMSE)"],
+            var_name="Error Type",
             value_name="Error (tonnes/ha)",
         )
-        fig_nc = px.bar(
-            nc_melted,
+        fig_err = px.bar(
+            err_long,
             x="Model",
             y="Error (tonnes/ha)",
-            color="Metric",
+            color="Error Type",
             barmode="group",
-            title="Regular Crops Only (Non-Coconut) — Lower Error Is Better",
             color_discrete_map={
-                "Non-Coconut MAE": "#43A047",
-                "Non-Coconut RMSE": "#1565C0",
+                "Typical Error (MAE)": "#2E7D32",
+                "Big-Miss Error (RMSE)": "#1565C0",
             },
+            labels={"Model": "", "Error (tonnes/ha)": "Error (tonnes/ha)"},
         )
-        st.plotly_chart(apply_chart_theme(fig_nc, 360), width="stretch")
+        _apply_clean_layout(fig_err, height=360, show_legend=True, bottom_margin=85)
+        st.plotly_chart(fig_err, width="stretch")
 
-    with col_m2:
-        all_melted = comp_df.melt(
-            id_vars="Model",
-            value_vars=["All-Crop MAE", "All-Crop RMSE"],
-            var_name="Metric",
-            value_name="Error (mixed units)",
+        st.success(
+            f"**Selected model: {winner_name}.** It uses **Crop, Year, Season, State, "
+            f"Annual Rainfall, and Fertilizer per Hectare** — and strictly blocks "
+            f"`Production` and `Area` so there is no cheating (target leakage)."
         )
-        fig_all = px.bar(
-            all_melted,
-            x="Model",
-            y="Error (mixed units)",
-            color="Metric",
-            barmode="group",
-            title="All Crops Mixed (includes Coconut nuts!) — Lower Is Better",
-            color_discrete_map={
-                "All-Crop MAE": "#8E24AA",
-                "All-Crop RMSE": "#EF6C00",
-            },
-        )
-        st.plotly_chart(apply_chart_theme(fig_all, 360), width="stretch")
 
-    st.caption(
-        "Notice how huge the right-hand chart's numbers look! That is because Coconut is counted in "
-        "thousands of **nuts** per hectare instead of **tonnes** per hectare."
-    )
-
-    st.markdown("### Side-by-Side Model Scoreboard")
-    display_comp = comp_df[
-        [
-            "Model",
-            "Non-Coconut MAE",
-            "Non-Coconut RMSE",
-            "Non-Coconut R²",
-            "All-Crop MAE",
-            "All-Crop RMSE",
-            "All-Crop R²",
-            "Fit Time (s)",
-        ]
-    ]
-    st.dataframe(
-        display_comp,
-        hide_index=True,
-        width="stretch",
-        column_config={
-            "Non-Coconut MAE": st.column_config.NumberColumn(format="%.3f"),
-            "Non-Coconut RMSE": st.column_config.NumberColumn(format="%.3f"),
-            "Non-Coconut R²": st.column_config.NumberColumn(format="%.3f"),
-            "All-Crop MAE": st.column_config.NumberColumn(format="%.2f"),
-            "All-Crop RMSE": st.column_config.NumberColumn(format="%.2f"),
-            "All-Crop R²": st.column_config.NumberColumn(format="%.3f"),
-            "Fit Time (s)": st.column_config.NumberColumn(format="%.2f"),
-        },
-    )
-
-    st.markdown("### What do MAE, RMSE, and R² mean in everyday English?")
-    expl = metrics["metric_explanations"]
-    e1, e2, e3 = st.columns(3)
-    with e1:
+    c_can, c_cant = st.columns(2)
+    with c_can:
         st.markdown(
-            f"""
-            <div class="soft-card">
-                <h4>📏 MAE (Average Miss)</h4>
-                <p>{expl['MAE']}</p>
+            """
+            <div class="soft-note">
+              <strong>✅ What This App Can Help You Do</strong>
+              <ul>
+                <li>Split a land and fertilizer budget across crops clearly.</li>
+                <li>Avoid risking everything on one crop with Balanced or Dry-Year Safe modes.</li>
+                <li>Compare a suggested plan against past regional farming patterns.</li>
+              </ul>
             </div>
             """,
             unsafe_allow_html=True,
         )
-    with e2:
+    with c_cant:
         st.markdown(
-            f"""
-            <div class="soft-card">
-                <h4>⚖️ RMSE (Big-Mistake Penalty)</h4>
-                <p>{expl['RMSE']}</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with e3:
-        st.markdown(
-            f"""
-            <div class="soft-card">
-                <h4>🎯 R² (Pattern Score)</h4>
-                <p>{expl['R2']}</p>
+            """
+            <div class="soft-note">
+              <strong>⚠️ What This App Cannot Do (Missing Data)</strong>
+              <ul>
+                <li>No irrigation water supply or groundwater limits.</li>
+                <li>No soil nutrients (N, P, K) or soil health tests.</li>
+                <li>No crop market prices, farming costs, or profit estimates.</li>
+              </ul>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    st.write("")
-    leakage = metrics["leakage_guard"]
-    blocked_str = ", ".join(f"`{c}`" for c in leakage["blocked_columns"])
-    st.success(
-        f"✅ **No-Cheating Check Passed (Target Leakage Guard):** "
-        f"{blocked_str} were strictly excluded from the AI inputs. "
-        f"Because `Yield = Production ÷ Area`, giving the model those numbers would be cheating. "
-        f"Inputs actually used: {', '.join(f'`{c}`' for c in metrics['feature_columns'])}."
-    )
+    with st.expander("📋 Honest Dataset Notes (4 Things to Know)"):
+        quirks = data_summary.get("data_quirks", {})
+        st.markdown(
+            f"- **Coconut units:** `{quirks.get('coconut_stats', {}).get('row_count', 172)}` Coconut rows are counted in **nuts/ha**, not tonnes/ha — hidden by default.\n"
+            f"- **Same fertilizer/ha per year:** Every crop in the same year shares practically the same dataset fertilizer rate (use *Advanced Options* in the sidebar to test custom per-crop rates).\n"
+            f"- **Zero-yield rows:** `{quirks.get('zero_yield_count', 112)}` rows record zero production/yield (kept and flagged transparently).\n"
+            f"- **Yield vs. Production ÷ Area:** `{quirks.get('yield_mismatch_count', 1441)}` rows differ by > 1 due to state-level averaging in the source file."
+        )
 
-    st.markdown(
-        """
-        <div class="limitation-box">
-            <h4>⚠️ What This App Can and Cannot Do</h4>
-            <p><b>What it CAN do:</b> Summarize 24 years of historical Indian crop yields, compare
-            past performance across states and seasons, estimate expected yields under Dry / Normal /
-            Wet rainfall scenarios, and suggest transparent land-and-fertilizer crop splits.</p>
-            <p><b>What it CANNOT do (missing from this dataset):</b></p>
-            <ul>
-                <li><b>Irrigation water supply &amp; groundwater limits:</b> It cannot tell you whether
-                your well, canal, or reservoir has enough water for a thirsty crop.</li>
-                <li><b>Soil nutrients (NPK) &amp; pH:</b> It does not know your specific field's soil
-                nitrogen, phosphorus, potassium, or acidity.</li>
-                <li><b>Crop prices, costs, or profits:</b> Recommendations optimize <i>estimated
-                harvest amount</i>, not rupee/dollar profit — high-tonnage crops are not always the
-                most profitable.</li>
-                <li><b>Per-crop historical fertilizer amounts:</b> The dataset shares one national
-                fertilizer-per-hectare figure per year, so custom overrides are user assumptions.</li>
-                <li><b>Local weather shocks &amp; pests:</b> State-level annual rainfall hides local
-                droughts, floods, heatwaves, and pest outbreaks.</li>
-            </ul>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    with st.expander("📖 Beginner's Glossary"):
+        for term, definition in GLOSSARY.items():
+            st.markdown(f"- **{term}:** {definition}")
+
+    with st.expander("🧮 How the Planner Math Works (Optional)"):
+        st.markdown(
+            "We maximize total estimated harvest `sum(land_i × predicted_yield_i)` "
+            "while making sure:\n"
+            "- Total land planted ≤ your land budget\n"
+            "- Total fertilizer used ≤ your fertilizer budget\n"
+            "- Every crop stays within your min/max share limits (so one crop cannot take everything)\n"
+            "- Land allocated to each crop is ≥ 0\n\n"
+            "Solved with **PuLP** (automatically using **SciPy HiGHS** if no external CBC binary is installed)."
+        )
