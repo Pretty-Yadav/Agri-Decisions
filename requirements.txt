@@ -1,0 +1,17 @@
+# Core web app
+streamlit>=1.40.0,<2.0.0
+
+# Data & math
+pandas>=2.2.0,<3.0.0
+numpy>=1.26.0,<2.0.0
+scipy>=1.13.0,<2.0.0
+
+# Machine learning (keep scikit-learn 1.5.x to match models/yield_model.joblib)
+scikit-learn>=1.5.0,<1.6.0
+joblib>=1.3.0,<2.0.0
+
+# Crop planner (linear programming; SciPy HiGHS is used automatically as fallback)
+pulp>=2.8.0,<5.0.0
+
+# Interactive charts
+plotly>=5.20.0,<8.0.0
