@@ -2,6 +2,8 @@
 
 **Agri-Decisions** is a friendly, beginner-ready web app that helps you explore Indian crop yields (1997–2020) and plan how to split farmland and fertilizer across crops.
 
+**Live App:** [https://agri-decisions.streamlit.app/](https://agri-decisions.streamlit.app/)
+
 You do **not** need a background in agriculture or coding to use it. Every screen uses plain English, simple choices (**Dry Year / Normal Year / Wet Year**), clear hover explanations, and small **data-trust badges** so you always know whether a number comes from historical data, an AI estimate, your own input, or a project assumption.
 
 ---
@@ -22,15 +24,13 @@ You do **not** need a background in agriculture or coding to use it. Every scree
 
 ---
 
-## 🧭 What the 5 Dashboard Tabs Do
+## 🧭 What the 3 Dashboard Tabs Do
 
 | Tab | What You Can Do There |
 | --- | --- |
-| **🏠 Overview & Data Health** | See a quick welcome guide, dataset size (19,689 records across 30 states, 6 seasons, and 55 crops), and honest notes about unusual records (zero yields, yield mismatches, Coconut units, and yearly fertilizer averages). |
-| **📈 Yield Explorer** | Compare historical crop yields vs. AI-predicted yields for your chosen state, season, and rainfall tier (Dry / Normal / Wet Year). Check how many years of history each crop has before trusting an average. |
-| **🧮 Resource Optimizer** | Choose a planning style (**Balanced Portfolio**, **Max Production**, or **Dry-Year Safe**) to find how many hectares to plant for each crop within your land and fertilizer limits. Optionally enter custom per-crop fertilizer rates or download the plan as a CSV. |
-| **⚖️ Historical Comparison** | Compare the optimizer's suggested crop mix side by side against a **Historical Baseline Plan** (how farmers actually split land in past records) with a plain-English takeaway. |
-| **🤖 Model & Limitations** | Inspect the 3 models tested (**Median Yield Baseline**, **Random Forest Regressor**, **HistGradientBoosting Regressor**), see why **Random Forest Regressor** was selected, confirm target-leakage checks (`Production` and `Area` excluded), and review real-world limits. |
+| **✅ My Crop Plan** | The main decision screen: see **what crops to plant**, **how many hectares go to each**, **how much fertilizer is used**, and a plain-English explanation of **why** the plan was picked. Adjust your planning style (**Balanced Portfolio**, **Max Production**, or **Dry-Year Safe**) or download the plan as a CSV. |
+| **⚖️ Plan vs. Past Practice** | Compare the suggested crop plan side by side against how farmers historically split land in the same state and season, with a simple plain-English takeaway. |
+| **ℹ️ How It Works & Limits** | See which AI model performed best (with clean, easy-to-read accuracy charts), confirm there is no cheating/leakage, read honest data notes (Coconut units, yearly fertilizer averages), review real-world limits, and open a beginner's glossary. |
 
 ---
 
@@ -43,7 +43,7 @@ Agri-Decisions is designed to be transparent about what the data **does** and **
 - **What is *not* in the dataset:** This project does **not** include **irrigation water volumes**, **groundwater levels**, **soil NPK nutrients**, **local market prices**, **crop-specific water requirements**, or **farming costs**.
 - **Dry-Year Safe mode is a risk-spreading assumption:** Because crop-specific water needs are unavailable, **Dry-Year Safe** mode lowers the maximum land share per crop (30% by default, or 25% in a Dry Year) to avoid putting too much land into one crop.
 - **No target leakage:** The AI model predicts yield strictly from `Crop`, `Crop_Year`, `Season`, `State`, `Annual_Rainfall`, and `fert_per_ha`. `Production` and `Area` are blocked because `Yield = Production / Area`.
-- **Historical scope:** Models are trained on older years (**1997–2016**, 16,440 rows) and tested on newer years (**2017–2020**, 3,249 rows) to mimic real future forecasting. The winning **Random Forest Regressor** achieved a non-Coconut test **RMSE of 8.49** and **R² of 0.65** (MAE: 1.41).
+- **Historical scope:** Models are trained on older years (**1997–2016**, 16,440 rows) and tested on newer years (**2017–2020**, 3,249 rows) to mimic real future forecasting, using a log-scale target so low-yield and high-yield crops are predicted accurately. The winning **HistGradientBoosting Regressor** achieved a non-Coconut test **MAE of 1.23**, **RMSE of 8.53**, and **R² of 0.65** (model size: **0.45 MB**).
 
 ---
 
